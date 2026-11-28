@@ -1,35 +1,50 @@
 import { Scene } from 'phaser';
+import { createButton } from '../ui/button';
+import { formatTime } from '../utils/format';
 
-export class GameOver extends Scene
-{
-    camera: Phaser.Cameras.Scene2D.Camera;
-    background: Phaser.GameObjects.Image;
-    gameover_text : Phaser.GameObjects.Text;
+export interface GameOverData {
+    won: boolean;
+    timeSec: number;
+    kills: number;
+    level: number;
+}
 
-    constructor ()
-    {
+/** Màn hình kết thúc lượt chơi (thắng hoặc thua), chạy chồng lên scene Game đang tạm dừng. */
+export class GameOver extends Scene {
+    constructor() {
         super('GameOver');
     }
 
-    create ()
-    {
-        this.camera = this.cameras.main
-        this.camera.setBackgroundColor(0xff0000);
+    create(data: GameOverData) {
+        const { width, height } = this.scale;
+        const cx = width / 2;
 
-        this.background = this.add.image(512, 384, 'background');
-        this.background.setAlpha(0.5);
+        this.add.rectangle(0, 0, width, height, 0x000000, 0.7).setOrigin(0);
+        this.add
+            .text(cx, 180, data.won ? 'CHIẾN THẮNG!' : 'BẠN ĐÃ GỤC NGÃ', {
+                fontFamily: 'Arial', fontSize: '60px', fontStyle: 'bold',
+                color: data.won ? '#81c784' : '#ef5350', stroke: '#000000', strokeThickness: 6,
+            })
+            .setOrigin(0.5);
 
-        this.gameover_text = this.add.text(512, 384, 'Game Over', {
-            fontFamily: 'Arial Black', fontSize: 64, color: '#ffffff',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
+        const lines = [
+            `Thời gian sống sót: ${formatTime(data.timeSec)}`,
+            `Quái đã hạ: ${data.kills}`,
+            `Cấp độ đạt được: ${data.level}`,
+        ];
+        this.add
+            .text(cx, 330, lines.join('\n'), {
+                fontFamily: 'Arial', fontSize: '28px', color: '#ffffff', align: 'center', lineSpacing: 12,
+            })
+            .setOrigin(0.5);
+
+        createButton(this, cx, 500, 'CHƠI LẠI', () => {
+            this.scene.stop('Game');
+            this.scene.start('Game'); // đồng thời tắt scene GameOver này
         });
-        this.gameover_text.setOrigin(0.5);
-
-        this.input.once('pointerdown', () => {
-
+        createButton(this, cx, 580, 'VỀ MENU', () => {
+            this.scene.stop('Game');
             this.scene.start('MainMenu');
-
         });
     }
 }

@@ -1,14 +1,15 @@
-import { Boot } from './scenes/Boot';
-import { GameOver } from './scenes/GameOver';
-import { Game as MainGame } from './scenes/Game';
-import { MainMenu } from './scenes/MainMenu';
 import { AUTO, Game, Scale } from 'phaser';
-import { Preloader } from './scenes/Preloader';
-import { LevelUp } from './scenes/LevelUp';
 import type { Types } from 'phaser';
+import { Boot } from './scenes/Boot';
+import { Preloader } from './scenes/Preloader';
+import { MainMenu } from './scenes/MainMenu';
+import { Game as MainGame } from './scenes/Game';
+import { UI } from './scenes/UI';
+import { LevelUp } from './scenes/LevelUp';
+import { Pause } from './scenes/Pause';
+import { GameOver } from './scenes/GameOver';
+import { Settings } from './scenes/Settings';
 
-//  Find out more information about the Game Config at:
-//  https://docs.phaser.io/api-documentation/typedef/types-core#gameconfig
 const config: Types.Core.GameConfig = {
     type: AUTO,
     width: 1024,
@@ -19,20 +20,12 @@ const config: Types.Core.GameConfig = {
         mode: Scale.FIT,
         autoCenter: Scale.CENTER_BOTH,
     },
-    scene: [
-        Boot,
-        Preloader,
-        MainMenu,
-        MainGame,
-        GameOver,
-        LevelUp
-    ]
+    // Thứ tự quyết định lớp vẽ: scene đứng sau vẽ đè lên scene đứng trước
+    scene: [Boot, Preloader, MainMenu, MainGame, UI, LevelUp, Pause, GameOver, Settings],
 };
 
 const StartGame = (parent: string) => {
-
     return new Game({ ...config, parent });
-
-}
+};
 
 export default StartGame;

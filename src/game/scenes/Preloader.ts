@@ -1,3 +1,4 @@
+import { settings } from '../settings';
 import { Scene } from 'phaser';
 import { createPlaceholderTextures } from '../utils/placeholderTextures';
 
@@ -28,7 +29,8 @@ export class Preloader extends Scene {
     }
 
     create() {
+        this.sound.volume = settings.volume;
         createPlaceholderTextures(this);
-        this.scene.start('Game');
+        this.scene.start('MainMenu');
     }
 }

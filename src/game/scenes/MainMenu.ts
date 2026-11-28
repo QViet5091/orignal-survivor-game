@@ -1,32 +1,42 @@
-import { Scene, GameObjects } from 'phaser';
+import { Scene } from 'phaser';
+import { createButton } from '../ui/button';
 
-export class MainMenu extends Scene
-{
-    background: GameObjects.Image;
-    logo: GameObjects.Image;
-    title: GameObjects.Text;
-
-    constructor ()
-    {
+export class MainMenu extends Scene {
+    constructor() {
         super('MainMenu');
     }
 
-    create ()
-    {
-        this.background = this.add.image(512, 384, 'background');
+    create() {
+        const { width, height } = this.scale;
 
-        this.logo = this.add.image(512, 300, 'logo');
+        this.add.tileSprite(0, 0, width, height, 'ground').setOrigin(0);
+        this.add.rectangle(0, 0, width, height, 0x000000, 0.45).setOrigin(0);
 
-        this.title = this.add.text(512, 460, 'Main Menu', {
-            fontFamily: 'Arial Black', fontSize: 38, color: '#ffffff',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
-        }).setOrigin(0.5);
+        this.add
+            .text(width / 2, 190, 'SURVIVORS', {
+                fontFamily: 'Arial', fontSize: '84px', fontStyle: 'bold',
+                color: '#ffd54f', stroke: '#000000', strokeThickness: 8,
+            })
+            .setOrigin(0.5);
+        this.add
+            .text(width / 2, 262, 'Sống sót qua các đợt quái vật', {
+                fontFamily: 'Arial', fontSize: '24px', color: '#cfd8dc',
+            })
+            .setOrigin(0.5);
 
-        this.input.once('pointerdown', () => {
-
-            this.scene.start('Game');
-
+        createButton(this, width / 2, 390, 'CHƠI', () => this.scene.start('Game'));
+        createButton(this, width / 2, 470, 'CÀI ĐẶT', () => {
+            this.scene.pause();
+            this.scene.launch('Settings', { caller: 'MainMenu' });
         });
+
+        this.add
+            .text(
+                width / 2,
+                height - 80,
+                'Di chuyển: WASD hoặc phím mũi tên  •  Tạm dừng: Esc\nVũ khí tự động tấn công. Nhặt viên xanh để lên cấp.',
+                { fontFamily: 'Arial', fontSize: '18px', color: '#b0bec5', align: 'center' }
+            )
+            .setOrigin(0.5);
     }
 }

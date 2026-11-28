@@ -7,12 +7,26 @@ import { CombatSystem } from '../systems/CombatSystem';
 import { WeaponSystem } from '../systems/WeaponSystem';
 import { ProgressionSystem } from '../systems/ProgressionSystem';
 import { UpgradeSystem } from '../systems/UpgradeSystem';
+import { WIN_TIME_SEC } from '../data/run';
 import type { UpgradeOption } from '../data/upgrades';
 import type { LevelUpData } from './LevelUp';
+import type { GameOverData } from './GameOver';
 
 const OPTIONS_PER_LEVEL = 3;
 
+/** Dữ liệu cho scene UI (HUD). Đối tượng này được dùng lại mỗi frame để không cấp phát bộ nhớ. */
+export interface HudSnapshot {
+    hp: number;
+    maxHp: number;
+    xpRatio: number;
+    level: number;
+    timeSec: number;
+    kills: number;
+}
+
 export class Game extends Scene {
+    hudReady = false;
+
     private player!: Player;
     private spawner!: EnemySpawner;
     private gems!: GemSystem;
@@ -22,11 +36,12 @@ export class Game extends Scene {
     private progression!: ProgressionSystem;
     private upgrades!: UpgradeSystem;
     private ground!: GameObjects.TileSprite;
-    private debugText!: GameObjects.Text;
-    private xpBarFill!: GameObjects.Rectangle;
-    private levelText!: GameObjects.Text;
     private keyGod!: Input.Keyboard.Key;
+    private keyEsc!: Input.Keyboard.Key;
     private levelUpOpen = false;
+    private ended = false;
+    private elapsedMs = 0;
+    private hud: HudSnapshot = { hp: 0, maxHp: 0, xpRatio: 0, level: 1, timeSec: 0, kills: 0 };
 
     constructor() {
         super('Game');
@@ -35,6 +50,8 @@ export class Game extends Scene {
     create() {
         const { width, height } = this.scale;
         this.levelUpOpen = false;
+        this.ended = false;
+        this.elapsedMs = 0;
 
         // Nền: TileSprite đứng yên theo màn hình, ta cuộn họa tiết bên trong nó
         this.ground = this.add
@@ -56,34 +73,28 @@ export class Game extends Scene {
         // Camera đi theo nhân vật, hơi trễ một chút cho mượt
         this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
 
-        this.keyGod = this.input.keyboard!.addKey('G');
+        const kb = this.input.keyboard!;
+        this.keyGod = kb.addKey('G');
+        this.keyEsc = kb.addKey('ESC');
 
-        // Thanh XP tạm ở đầu màn hình (Giai đoạn 6 sẽ chuyển vào scene UI)
-        this.add.rectangle(0, 0, width, 14, 0x000000, 0.55)
-            .setOrigin(0).setScrollFactor(0).setDepth(1000);
-        this.xpBarFill = this.add.rectangle(0, 0, 0, 14, 0x4dd0e1)
-            .setOrigin(0).setScrollFactor(0).setDepth(1001);
-        this.levelText = this.add
-            .text(width / 2, 18, 'Lv 1', {
-                fontFamily: 'Arial', fontSize: '20px', fontStyle: 'bold',
-                color: '#ffffff', stroke: '#000000', strokeThickness: 4,
-            })
-            .setOrigin(0.5, 0)
-            .setScrollFactor(0)
-            .setDepth(1001);
-
-        this.debugText = this.add
-            .text(8, 44, '', {
-                fontFamily: 'Consolas, monospace',
-                fontSize: '16px',
-                color: '#9be15d',
-            })
-            .setScrollFactor(0)
-            .setDepth(1000);
+        // HUD chạy ở scene riêng, tự tắt khi scene Game bị dừng
+        this.events.once('shutdown', () => {
+            this.hudReady = false;
+            this.scene.stop('UI');
+        });
+        this.scene.launch('UI');
+        this.hudReady = true;
     }
 
     update(time: number, delta: number) {
+        if (Input.Keyboard.JustDown(this.keyEsc)) {
+            this.scene.pause();
+            this.scene.launch('Pause');
+            return;
+        }
+
         const dt = Math.min(delta, 50); // chặn bước thời gian quá lớn (ví dụ khi đổi tab)
+        this.elapsedMs += dt;
 
         this.player.move(dt);
         this.spawner.update(dt, this.player, time);
@@ -97,23 +108,64 @@ export class Game extends Scene {
         this.ground.tilePositionX = cam.scrollX;
         this.ground.tilePositionY = cam.scrollY;
 
-        // Phím debug (sẽ bỏ khi có menu thật)
+        // Phím debug (sẽ bỏ khi hoàn thiện)
         if (Input.Keyboard.JustDown(this.keyGod)) {
             this.player.invincible = !this.player.invincible;
         }
 
-        // Tạm thời: chết thì chơi lại ngay. Màn hình thua thật làm ở Giai đoạn 6.
         if (this.player.isDead) {
-            this.scene.restart();
+            this.endRun(false);
+            return;
+        }
+        if (this.elapsedMs >= WIN_TIME_SEC * 1000) {
+            this.endRun(true);
             return;
         }
 
-        // Thanh XP và cấp độ
-        this.xpBarFill.width = this.scale.width * this.progression.ratio;
-        this.levelText.setText(`Lv ${this.progression.level}`);
-
-        this.refreshDebugText();
         this.tryLevelUp();
+    }
+
+    /** Dữ liệu cho HUD. Đối tượng trả về được dùng lại, đừng giữ tham chiếu lâu. */
+    getHud(): HudSnapshot {
+        const h = this.hud;
+        h.hp = this.player.hp;
+        h.maxHp = this.player.maxHp;
+        h.xpRatio = this.progression.ratio;
+        h.level = this.progression.level;
+        h.timeSec = this.elapsedMs / 1000;
+        h.kills = this.combat.kills;
+        return h;
+    }
+
+    /** Văn bản debug (bấm F3 để ẩn/hiện trong HUD). */
+    getDebugText(): string {
+        const owned = this.weapons.owned.map((w) => `${w.def.name} Lv${w.level}`).join(', ');
+        const fps = Math.round(this.game.loop.actualFps);
+        const p = this.player;
+        return (
+            `FPS: ${fps}${p.invincible ? '  [BẤT TỬ]' : ''}\n` +
+            `XP: ${this.progression.xp}/${this.progression.xpToNext}\n` +
+            `Quái: ${this.spawner.activeCount}  Gem: ${this.gems.activeCount}\n` +
+            `Vũ khí: ${owned}\n` +
+            `Chỉ số: ${this.upgrades.passiveSummary}\n` +
+            `G: bất tử  F3: ẩn/hiện  Esc: tạm dừng`
+        );
+    }
+
+    /** Kết thúc lượt chơi: đóng băng màn chơi và hiện màn hình thắng/thua. */
+    private endRun(won: boolean): void {
+        if (this.ended) return;
+        this.ended = true;
+
+        const data: GameOverData = {
+            won,
+            timeSec: Math.floor(this.elapsedMs / 1000),
+            kills: this.combat.kills,
+            level: this.progression.level,
+        };
+        this.scene.stop('UI');
+        this.scene.pause();
+        this.scene.launch('GameOver', data);
     }
 
     /** Nếu có lần lên cấp chưa xử lý: tạm dừng game và mở màn hình chọn nâng cấp. */
@@ -139,20 +191,5 @@ export class Game extends Scene {
         };
         this.scene.pause();
         this.scene.launch('LevelUp', data);
-    }
-
-    private refreshDebugText(): void {
-        const owned = this.weapons.owned.map((w) => `${w.def.name} Lv${w.level}`).join(', ');
-        const fps = Math.round(this.game.loop.actualFps);
-        const p = this.player;
-        this.debugText.setText(
-            `FPS: ${fps}\n` +
-                `HP: ${Math.round(p.hp)}/${p.maxHp}${p.invincible ? '  [BẤT TỬ]' : ''}\n` +
-                `XP: ${this.progression.xp}/${this.progression.xpToNext}\n` +
-                `Quái: ${this.spawner.activeCount}  Giết: ${this.combat.kills}  Gem: ${this.gems.activeCount}\n` +
-                `Vũ khí: ${owned}\n` +
-                `Chỉ số: ${this.upgrades.passiveSummary}\n` +
-                `G: bất tử`
-        );
     }
 }
