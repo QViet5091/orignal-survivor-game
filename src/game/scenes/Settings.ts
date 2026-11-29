@@ -1,7 +1,8 @@
 import { GameObjects, Scene } from 'phaser';
 import type { Input } from 'phaser';
 import { createButton } from '../ui/button';
-import { settings, setVolume } from '../settings';
+import { settings, setVolume, setMusicVolume, setSfxVolume } from '../settings';
+import { audio } from '../audio/AudioManager';
 
 export interface SettingsData {
     caller: string; // tên scene đã mở cài đặt, sẽ được tiếp tục khi đóng
@@ -9,13 +10,20 @@ export interface SettingsData {
 
 const BAR_W = 360;
 
+interface Slider {
+    name: string;
+    barX: number;
+    get: () => number;
+    set: (v: number) => void;
+    fill: GameObjects.Rectangle;
+    knob: GameObjects.Arc;
+    label: GameObjects.Text;
+}
+
 /** Bảng cài đặt, chạy chồng lên scene gọi nó (scene đó đang tạm dừng). */
 export class Settings extends Scene {
     private caller = 'MainMenu';
-    private fill!: GameObjects.Rectangle;
-    private knob!: GameObjects.Arc;
-    private label!: GameObjects.Text;
-    private barX = 0;
+    private sliders: Slider[] = [];
     private escHandler: (() => void) | null = null;
 
     constructor() {
@@ -24,68 +32,74 @@ export class Settings extends Scene {
 
     create(data: SettingsData) {
         this.caller = data.caller;
+        this.sliders = [];
         const { width, height } = this.scale;
         const cx = width / 2;
+        const cy = height / 2;
 
         this.add.rectangle(0, 0, width, height, 0x000000, 0.7).setOrigin(0);
-        this.add.rectangle(cx, height / 2, 600, 380, 0x1e1e3a).setStrokeStyle(3, 0x6c6cc4);
+        this.add.rectangle(cx, cy, 640, 540, 0x1e1e3a).setStrokeStyle(3, 0x6c6cc4);
         this.add
-            .text(cx, height / 2 - 140, 'CÀI ĐẶT', {
+            .text(cx, cy - 215, 'CÀI ĐẶT', {
                 fontFamily: 'Arial', fontSize: '40px', fontStyle: 'bold', color: '#ffd54f',
             })
             .setOrigin(0.5);
 
-        this.label = this.add
-            .text(cx, height / 2 - 70, '', { fontFamily: 'Arial', fontSize: '24px', color: '#ffffff' })
-            .setOrigin(0.5);
+        this.addSlider(cx, cy - 110, 'Âm lượng chung', () => settings.volume, setVolume);
+        this.addSlider(cx, cy - 10, 'Nhạc nền', () => settings.music, setMusicVolume);
+        this.addSlider(cx, cy + 90, 'Hiệu ứng', () => settings.sfx, setSfxVolume);
 
-        // Thanh âm lượng: bấm hoặc kéo trên thanh, hoặc dùng nút - và +
-        const barY = height / 2 - 10;
-        this.barX = cx - BAR_W / 2;
-        this.add.rectangle(this.barX, barY, BAR_W, 10, 0x444466).setOrigin(0, 0.5);
-        this.fill = this.add.rectangle(this.barX, barY, 0, 10, 0x4dd0e1).setOrigin(0, 0.5);
-        this.knob = this.add.circle(this.barX, barY, 14, 0xffffff);
-
-        const hit = this.add.rectangle(cx, barY, BAR_W + 28, 44, 0x000000, 0);
-        hit.setInteractive({ useHandCursor: true });
-        hit.on('pointerdown', (p: Input.Pointer) => this.setFromPointer(p));
-        hit.on('pointermove', (p: Input.Pointer) => {
-            if (p.isDown) this.setFromPointer(p);
-        });
-
-        createButton(this, cx - BAR_W / 2 - 50, barY, '-', () => this.change(-0.1), 56, 56);
-        createButton(this, cx + BAR_W / 2 + 50, barY, '+', () => this.change(0.1), 56, 56);
-
-        this.add
-            .text(cx, height / 2 + 55, 'Âm thanh sẽ có từ Giai đoạn 8; thiết lập này đã sẵn sàng.', {
-                fontFamily: 'Arial', fontSize: '16px', color: '#90a4ae',
-            })
-            .setOrigin(0.5);
-
-        createButton(this, cx, height / 2 + 125, 'ĐÓNG', () => this.close());
+        createButton(this, cx, cy + 205, 'ĐÓNG', () => this.close());
 
         this.escHandler = () => this.close();
         this.input.keyboard!.on('keydown-ESC', this.escHandler);
 
-        this.refresh();
+        this.refreshAll();
     }
 
-    private setFromPointer(p: Input.Pointer): void {
-        setVolume((p.x - this.barX) / BAR_W);
-        this.refresh();
+    private addSlider(cx: number, barY: number, name: string, get: () => number, set: (v: number) => void): void {
+        const barX = cx - BAR_W / 2;
+        const label = this.add
+            .text(cx, barY - 36, '', { fontFamily: 'Arial', fontSize: '22px', color: '#ffffff' })
+            .setOrigin(0.5);
+        this.add.rectangle(barX, barY, BAR_W, 10, 0x444466).setOrigin(0, 0.5);
+        const fill = this.add.rectangle(barX, barY, 0, 10, 0x4dd0e1).setOrigin(0, 0.5);
+        const knob = this.add.circle(barX, barY, 14, 0xffffff);
+        const slider: Slider = { name, barX, get, set, fill, knob, label };
+        this.sliders.push(slider);
+
+        // Bấm hoặc kéo trên thanh; vùng bấm rộng hơn thanh để dễ trúng
+        const hit = this.add.rectangle(cx, barY, BAR_W + 28, 44, 0x000000, 0);
+        hit.setInteractive({ useHandCursor: true });
+        hit.on('pointerdown', (p: Input.Pointer) => this.setFromPointer(slider, p));
+        hit.on('pointermove', (p: Input.Pointer) => {
+            if (p.isDown) this.setFromPointer(slider, p);
+        });
+        hit.on('pointerup', () => audio.sfx('select')); // nghe thử khi thả chuột
+
+        createButton(this, cx - BAR_W / 2 - 50, barY, '-', () => this.change(slider, -0.1), 56, 56);
+        createButton(this, cx + BAR_W / 2 + 50, barY, '+', () => this.change(slider, 0.1), 56, 56);
     }
 
-    private change(delta: number): void {
-        setVolume(settings.volume + delta);
-        this.refresh();
+    private setFromPointer(s: Slider, p: Input.Pointer): void {
+        s.set((p.x - s.barX) / BAR_W);
+        this.refreshAll();
     }
 
-    private refresh(): void {
-        const v = settings.volume;
-        this.sound.volume = v;
-        this.fill.width = BAR_W * v;
-        this.knob.x = this.barX + BAR_W * v;
-        this.label.setText(`Âm lượng: ${Math.round(v * 100)}%`);
+    private change(s: Slider, delta: number): void {
+        s.set(s.get() + delta);
+        this.refreshAll();
+    }
+
+    private refreshAll(): void {
+        this.sound.volume = settings.volume; // âm lượng chung cho mọi âm thanh của Phaser
+        audio.refreshVolumes();
+        for (const s of this.sliders) {
+            const v = s.get();
+            s.fill.width = BAR_W * v;
+            s.knob.x = s.barX + BAR_W * v;
+            s.label.setText(`${s.name}: ${Math.round(v * 100)}%`);
+        }
     }
 
     private close(): void {

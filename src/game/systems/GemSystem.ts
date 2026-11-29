@@ -2,15 +2,21 @@ import { GameObjects, Scene } from 'phaser';
 import { XpGem } from '../entities/XpGem';
 import type { Player } from '../entities/Player';
 import type { ProgressionSystem } from './ProgressionSystem';
+import { audio } from '../audio/AudioManager';
 
 const PULL_START = 200; // px/s lúc bắt đầu bị hút
 const PULL_ACCEL = 1800; // px/s mỗi giây
 const PULL_MAX = 750; // nhanh hơn người chơi để luôn đuổi kịp
+const COMBO_WINDOW_MS = 350; // nhặt liên tiếp trong khoảng này thì tăng combo (tiếng nhặt cao dần)
 
 export class GemSystem {
+    private scene: Scene;
     private group: GameObjects.Group;
+    private combo = 0;
+    private lastPickAt = -1e9;
 
     constructor(scene: Scene) {
+        this.scene = scene;
         // Giới hạn 600 viên cùng lúc để không phình bộ nhớ
         this.group = scene.add.group({ classType: XpGem, maxSize: 600 });
     }
@@ -50,6 +56,7 @@ export class GemSystem {
             if (d <= collectR) {
                 progression.addXp(gem.value);
                 this.group.killAndHide(gem);
+                this.playPickup();
                 continue;
             }
             gem.pull = Math.min(gem.pull + PULL_ACCEL * dt, PULL_MAX);
@@ -57,5 +64,12 @@ export class GemSystem {
             gem.x += (dx / d) * step;
             gem.y += (dy / d) * step;
         }
+    }
+
+    private playPickup(): void {
+        const now = this.scene.time.now;
+        this.combo = now - this.lastPickAt <= COMBO_WINDOW_MS ? this.combo + 1 : 0;
+        this.lastPickAt = now;
+        audio.xp(this.combo);
     }
 }

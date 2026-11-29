@@ -2,6 +2,7 @@ import type { GameObjects } from 'phaser';
 import { Weapon } from './Weapon';
 import type { WeaponContext } from './Weapon';
 import type { WeaponDef } from '../../data/weapons';
+import { audio } from '../../audio/AudioManager';
 
 const TEXTURE_SIZE = 128; // phải khớp với texture 'aura' trong placeholderTextures.ts
 
@@ -30,6 +31,7 @@ export class AuraWeapon extends Weapon {
         this.resetCooldown();
         this.flash = 1;
 
+        let hitAny = false;
         const enemies = spawner.activeEnemies;
         for (let i = 0; i < enemies.length; i++) {
             const e = enemies[i];
@@ -39,8 +41,10 @@ export class AuraWeapon extends Weapon {
             const r = s.radius + e.radius;
             if (dx * dx + dy * dy <= r * r) {
                 combat.dealDamage(e, this.damage, now);
+                hitAny = true;
             }
         }
+        if (hitAny) audio.sfx('aura');
     }
 
     destroy(): void {

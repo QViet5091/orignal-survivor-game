@@ -1,5 +1,6 @@
-import { Scene } from 'phaser';
+import { GameObjects, Scene } from 'phaser';
 import type { UpgradeOption } from '../data/upgrades';
+import { audio } from '../audio/AudioManager';
 
 export interface LevelUpData {
     options: UpgradeOption[];
@@ -23,12 +24,18 @@ export class LevelUp extends Scene {
         this.keyHandlers = [];
         const { width, height } = this.scale;
 
+        audio.sfx('levelUp');
+        this.cameras.main.flash(300, 255, 240, 160); // nháy màn hình khi lên cấp
+
         this.add.rectangle(0, 0, width, height, 0x000000, 0.65).setOrigin(0);
-        this.add
+        const title = this.add
             .text(width / 2, 110, `LÊN CẤP ${data.level}!`, {
                 fontFamily: 'Arial', fontSize: '44px', fontStyle: 'bold', color: '#ffd54f',
             })
-            .setOrigin(0.5);
+            .setOrigin(0.5)
+            .setScale(0.4);
+        this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
+
         this.add
             .text(width / 2, 160, 'Chọn một nâng cấp (bấm chuột hoặc phím 1, 2, 3)', {
                 fontFamily: 'Arial', fontSize: '20px', color: '#cfd8dc',
@@ -63,29 +70,50 @@ export class LevelUp extends Scene {
         const accentCss = '#' + accent.toString(16).padStart(6, '0');
         const label = opt.kind === 'passive' ? 'CHỈ SỐ' : opt.isNew ? 'VŨ KHÍ MỚI' : 'NÂNG CẤP VŨ KHÍ';
         const top = y - h / 2;
+        const parts: (GameObjects.Rectangle | GameObjects.Text)[] = [];
 
         const bg = this.add.rectangle(x, y, w, h, 0x1e1e3a, 1).setStrokeStyle(3, accent);
-        this.add
-            .text(x, top + 30, label, { fontFamily: 'Arial', fontSize: '16px', fontStyle: 'bold', color: accentCss })
-            .setOrigin(0.5);
-        this.add
-            .text(x, top + 80, opt.title, {
-                fontFamily: 'Arial', fontSize: '28px', fontStyle: 'bold', color: '#ffffff',
-                align: 'center', wordWrap: { width: w - 30 },
-            })
-            .setOrigin(0.5);
-        this.add
-            .text(x, top + 122, `Cấp ${opt.level}`, { fontFamily: 'Arial', fontSize: '20px', color: '#ffd54f' })
-            .setOrigin(0.5);
-        this.add
-            .text(x, top + 160, opt.desc, {
-                fontFamily: 'Arial', fontSize: '18px', color: '#cfd8dc',
-                align: 'center', wordWrap: { width: w - 40 },
-            })
-            .setOrigin(0.5, 0);
-        this.add
-            .text(x, top + h - 28, `[ ${index + 1} ]`, { fontFamily: 'Arial', fontSize: '18px', color: '#78909c' })
-            .setOrigin(0.5);
+        parts.push(bg);
+        parts.push(
+            this.add
+                .text(x, top + 30, label, { fontFamily: 'Arial', fontSize: '16px', fontStyle: 'bold', color: accentCss })
+                .setOrigin(0.5)
+        );
+        parts.push(
+            this.add
+                .text(x, top + 80, opt.title, {
+                    fontFamily: 'Arial', fontSize: '28px', fontStyle: 'bold', color: '#ffffff',
+                    align: 'center', wordWrap: { width: w - 30 },
+                })
+                .setOrigin(0.5)
+        );
+        parts.push(
+            this.add
+                .text(x, top + 122, `Cấp ${opt.level}`, { fontFamily: 'Arial', fontSize: '20px', color: '#ffd54f' })
+                .setOrigin(0.5)
+        );
+        parts.push(
+            this.add
+                .text(x, top + 160, opt.desc, {
+                    fontFamily: 'Arial', fontSize: '18px', color: '#cfd8dc',
+                    align: 'center', wordWrap: { width: w - 40 },
+                })
+                .setOrigin(0.5, 0)
+        );
+        parts.push(
+            this.add
+                .text(x, top + h - 28, `[ ${index + 1} ]`, { fontFamily: 'Arial', fontSize: '18px', color: '#78909c' })
+                .setOrigin(0.5)
+        );
+
+        // Thẻ trượt lên và hiện dần, lần lượt từng thẻ
+        for (const p of parts) {
+            p.y += 36;
+            p.setAlpha(0);
+        }
+        this.tweens.add({
+            targets: parts, alpha: 1, y: '-=36', duration: 280, delay: 120 + index * 90, ease: 'Cubic.easeOut',
+        });
 
         bg.setInteractive({ useHandCursor: true });
         bg.on('pointerover', () => bg.setFillStyle(0x2a2a52));
@@ -96,6 +124,7 @@ export class LevelUp extends Scene {
     private pick(opt: UpgradeOption, data: LevelUpData): void {
         if (this.picked) return;
         this.picked = true;
+        audio.sfx('select');
 
         const kb = this.input.keyboard!;
         for (const h of this.keyHandlers) kb.off(h.event, h.fn);

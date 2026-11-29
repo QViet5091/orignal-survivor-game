@@ -1,4 +1,5 @@
 import { Weapon } from './Weapon';
+import { audio } from '../../audio/AudioManager';
 
 /** Kiểu 4: ném theo vòng cung (Rìu): bay lên rồi rơi xuống, xuyên nhiều quái. */
 export class LobWeapon extends Weapon {
@@ -10,6 +11,7 @@ export class LobWeapon extends Weapon {
         if (spawner.activeEnemies.length === 0) return; // không ném khi chưa có quái
 
         this.resetCooldown();
+        audio.sfx('throw');
         const s = this.stats;
         for (let i = 0; i < s.count; i++) {
             const vx = (i - (s.count - 1) / 2) * 110 + (Math.random() - 0.5) * 60;

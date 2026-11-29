@@ -7,6 +7,7 @@ import { BOSSES, SCALING, SPAWN_SETTINGS, waveAt } from '../data/waves';
 import type { Wave, WaveEntry } from '../data/waves';
 import { DEV_TIME_SCALE } from '../data/run';
 import type { EnemyBullets } from './EnemyBullets';
+import { audio } from '../audio/AudioManager';
 
 export class EnemySpawner {
     private scene: Scene;
@@ -78,6 +79,7 @@ export class EnemySpawner {
             const p = this.ringPoint(player);
             this.spawnAt(ev.id, p.x, p.y, 1, 1);
             this.scene.cameras.main.shake(400, 0.006);
+            audio.sfx('bossSpawn');
         }
     }
 

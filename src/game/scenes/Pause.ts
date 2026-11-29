@@ -1,5 +1,6 @@
 import { Scene } from 'phaser';
 import { createButton } from '../ui/button';
+import { audio } from '../audio/AudioManager';
 
 /** Màn hình tạm dừng, chạy chồng lên scene Game đang tạm dừng. */
 export class Pause extends Scene {
@@ -12,6 +13,8 @@ export class Pause extends Scene {
     create() {
         const { width, height } = this.scale;
         const cx = width / 2;
+
+        audio.duck(true); // hạ nhỏ nhạc khi tạm dừng
 
         this.add.rectangle(0, 0, width, height, 0x000000, 0.65).setOrigin(0);
         this.add
@@ -44,12 +47,14 @@ export class Pause extends Scene {
 
     private resumeGame(): void {
         this.clearKeys();
+        audio.duck(false);
         this.scene.resume('Game');
         this.scene.stop();
     }
 
     private quit(): void {
         this.clearKeys();
+        audio.duck(false);
         this.scene.stop('Game'); // Game tự tắt scene UI khi bị dừng
         this.scene.start('MainMenu'); // đồng thời tắt scene Pause này
     }

@@ -1,6 +1,7 @@
 import { GameObjects, Scene, TintModes } from 'phaser';
 import type { EnemyDef } from '../data/enemies';
 import type { EnemyBullets } from '../systems/EnemyBullets';
+import { audio } from '../audio/AudioManager';
 
 type AiState = 'move' | 'windup' | 'dash' | 'recover';
 
@@ -27,6 +28,7 @@ export class Enemy extends GameObjects.Sprite {
     private dashX = 0;
     private dashY = 0;
     private ringToggle = false;
+    private phase = 0; // lệch pha khi nảy để quái không nảy đồng loạt
 
     constructor(scene: Scene, x: number, y: number, texture: string = 'enemy_slime') {
         super(scene, x, y, texture);
@@ -51,6 +53,7 @@ export class Enemy extends GameObjects.Sprite {
         this.stateUntil = -1;
         this.nextShot = -1;
         this.ringToggle = false;
+        this.phase = Math.random() * Math.PI * 2;
         this.flashUntil = 0;
         this.clearTint();
         this.setActive(true).setVisible(true);
@@ -93,6 +96,10 @@ export class Enemy extends GameObjects.Sprite {
     }
 
     tickEffects(now: number): void {
+        // Nảy nhẹ (co giãn) cho sinh động, thay cho hoạt ảnh cho đến khi có sprite sheet
+        const w = Math.sin(now * 0.012 + this.phase) * (this.boss ? 0.03 : 0.07);
+        this.setScale(1 + w, 1 - w);
+
         if (this.flashUntil > 0 && now >= this.flashUntil) {
             this.flashUntil = 0;
             this.applyStateTint();
@@ -131,6 +138,7 @@ export class Enemy extends GameObjects.Sprite {
                 const a = base + (i - (r.count - 1) / 2) * r.spread;
                 bullets.fire(this.x, this.y, a, r.bulletSpeed, r.bulletDamage * this.dmgMult);
             }
+            audio.sfx('enemyShot');
         }
     }
 
@@ -150,6 +158,7 @@ export class Enemy extends GameObjects.Sprite {
                     this.aiState = 'windup';
                     this.stateUntil = now + c.windup * 1000;
                     this.applyStateTint();
+                    audio.sfx('warn');
                 }
                 break;
             case 'windup':
@@ -199,5 +208,6 @@ export class Enemy extends GameObjects.Sprite {
             const a = offset + (i * Math.PI * 2) / count;
             bullets.fire(this.x, this.y, a, r.bulletSpeed, r.bulletDamage * this.dmgMult);
         }
+        audio.sfx('ring');
     }
 }

@@ -1,5 +1,6 @@
 import { Weapon } from './Weapon';
 import { nearestEnemy } from './targeting';
+import { audio } from '../../audio/AudioManager';
 
 const SPREAD = 0.18; // góc lệch (radian) giữa các viên khi bắn nhiều viên
 
@@ -14,6 +15,7 @@ export class ProjectileWeapon extends Weapon {
         if (!target) return; // chưa có mục tiêu: giữ nguyên trạng thái sẵn sàng
 
         this.resetCooldown();
+        audio.sfx('shoot');
         const s = this.stats;
         const base = Math.atan2(target.y - player.y, target.x - player.x);
         for (let i = 0; i < s.count; i++) {

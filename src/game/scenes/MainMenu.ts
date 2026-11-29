@@ -1,5 +1,6 @@
 import { Scene } from 'phaser';
 import { createButton } from '../ui/button';
+import { audio } from '../audio/AudioManager';
 
 export class MainMenu extends Scene {
     constructor() {
@@ -8,6 +9,7 @@ export class MainMenu extends Scene {
 
     create() {
         const { width, height } = this.scale;
+        audio.music('menu');
 
         this.add.tileSprite(0, 0, width, height, 'ground').setOrigin(0);
         this.add.rectangle(0, 0, width, height, 0x000000, 0.45).setOrigin(0);

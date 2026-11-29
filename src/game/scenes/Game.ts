@@ -10,6 +10,7 @@ import { WeaponSystem } from '../systems/WeaponSystem';
 import { ProgressionSystem } from '../systems/ProgressionSystem';
 import { UpgradeSystem } from '../systems/UpgradeSystem';
 import { WIN_TIME_SEC } from '../data/run';
+import { audio } from '../audio/AudioManager';
 import { CHARACTERS } from '../data/characters';
 import type { CharacterDef, CharacterId } from '../data/characters';
 import type { UpgradeOption } from '../data/upgrades';
@@ -105,6 +106,7 @@ export class Game extends Scene {
         });
         this.scene.launch('UI');
         this.hudReady = true;
+        audio.music('game');
     }
 
     update(time: number, delta: number) {
@@ -116,6 +118,8 @@ export class Game extends Scene {
 
         const dt = Math.min(delta, 50); // chặn bước thời gian quá lớn (ví dụ khi đổi tab)
         this.elapsedMs += dt;
+        this.combat.beginFrame();
+        audio.music(this.spawner.currentBoss ? 'boss' : 'game'); // nhạc đổi khi có boss
 
         this.player.move(dt);
         this.spawner.update(dt, this.player, time);
@@ -201,6 +205,9 @@ export class Game extends Scene {
             level: this.progression.level,
             characterId: this.character.id,
         };
+
+        audio.stopMusic();
+        audio.sfx(won ? 'win' : 'lose');
         this.scene.stop('UI');
         this.scene.pause();
         this.scene.launch('GameOver', data);

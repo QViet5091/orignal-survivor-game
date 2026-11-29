@@ -1,5 +1,6 @@
 import { GameObjects, Input, Scene } from 'phaser';
 import { PLAYER_BASE } from '../data/player';
+import { audio } from '../audio/AudioManager';
 
 type KeyMap = Record<
     'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT',
@@ -41,7 +42,10 @@ export class Player extends GameObjects.Sprite {
         if (k.W.isDown || k.UP.isDown) dy -= 1;
         if (k.S.isDown || k.DOWN.isDown) dy += 1;
 
-        if (dx === 0 && dy === 0) return;
+        if (dx === 0 && dy === 0) {
+            this.setScale(1);
+            return;
+        }
 
         // Chuẩn hóa vector để đi chéo không nhanh hơn đi thẳng
         const len = Math.hypot(dx, dy);
@@ -50,6 +54,10 @@ export class Player extends GameObjects.Sprite {
         this.y += (dy / len) * step;
 
         if (dx !== 0) this.setFlipX(dx < 0);
+
+        // Nảy nhẹ khi chạy (thay cho hoạt ảnh bước chân cho đến khi có sprite sheet)
+        const w = Math.sin(this.scene.time.now * 0.02) * 0.07;
+        this.setScale(1 + w, 1 - w);
     }
 
     /** Trả về true nếu thực sự bị trừ máu (không đang miễn thương). */
@@ -57,6 +65,8 @@ export class Player extends GameObjects.Sprite {
         if (this.invincible || this.isDead || now < this.invulnUntil) return false;
         this.hp = Math.max(0, this.hp - amount);
         this.invulnUntil = now + PLAYER_BASE.invulnMs;
+        audio.sfx('hurt');
+        this.scene.cameras.main.shake(140, 0.006); // rung màn hình khi bị đánh
         return true;
     }
 

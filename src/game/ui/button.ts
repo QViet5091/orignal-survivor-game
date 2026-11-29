@@ -1,6 +1,7 @@
 import type { GameObjects, Scene } from 'phaser';
+import { audio } from '../audio/AudioManager';
 
-/** Nút bấm đơn giản: hình chữ nhật có chữ, đổi màu khi rê chuột. Trả về hình nền để tùy chỉnh thêm nếu cần. */
+/** Nút bấm đơn giản: hình chữ nhật có chữ, đổi màu khi rê chuột, có tiếng click. Trả về hình nền để tùy chỉnh thêm nếu cần. */
 export function createButton(
     scene: Scene,
     x: number,
@@ -17,6 +18,9 @@ export function createButton(
     bg.setInteractive({ useHandCursor: true });
     bg.on('pointerover', () => bg.setFillStyle(0x3d3d7a));
     bg.on('pointerout', () => bg.setFillStyle(0x2a2a52));
-    bg.on('pointerdown', onClick);
+    bg.on('pointerdown', () => {
+        audio.sfx('click');
+        onClick();
+    });
     return bg;
 }
