@@ -2,6 +2,7 @@ import type { Player } from '../entities/Player';
 import { PLAYER_BASE } from '../data/player';
 import { WEAPONS } from '../data/weapons';
 import type { WeaponId } from '../data/weapons';
+import type { CharacterDef } from '../data/characters';
 import {
     MAX_WEAPONS,
     PASSIVES,
@@ -21,6 +22,7 @@ interface Candidate {
 export class UpgradeSystem {
     private player: Player;
     private weapons: WeaponSystem;
+    private character: CharacterDef;
     private passiveLevels: Record<PassiveId, number> = {
         might: 0,
         haste: 0,
@@ -29,9 +31,16 @@ export class UpgradeSystem {
         magnet: 0,
     };
 
-    constructor(player: Player, weapons: WeaponSystem) {
+    constructor(player: Player, weapons: WeaponSystem, character: CharacterDef) {
         this.player = player;
         this.weapons = weapons;
+        this.character = character;
+    }
+
+    /** Áp chỉ số của nhân vật lên người chơi và hồi đầy máu. Gọi một lần lúc bắt đầu lượt chơi. */
+    applyBaseStats(): void {
+        this.recomputeStats();
+        this.player.hp = this.player.maxHp;
     }
 
     /** Tóm tắt các chỉ số đã nâng, dùng cho dòng debug. */
@@ -116,18 +125,19 @@ export class UpgradeSystem {
         return list;
     }
 
-    /** Tính lại chỉ số người chơi từ chỉ số gốc cộng các nâng cấp đã chọn. */
+    /** Tính lại chỉ số người chơi từ chỉ số gốc, nhân vật và các nâng cấp đã chọn. */
     private recomputeStats(): void {
         const p = this.player;
+        const c = this.character;
         const L = this.passiveLevels;
 
         const oldMax = p.maxHp;
-        p.maxHp = PLAYER_BASE.maxHp + PASSIVES.vitality.perLevel * L.vitality;
+        p.maxHp = Math.round(PLAYER_BASE.maxHp * c.maxHpMult + PASSIVES.vitality.perLevel * L.vitality);
         p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - oldMax)); // tăng máu tối đa thì hồi bằng đó
 
-        p.speed = PLAYER_BASE.speed * (1 + PASSIVES.swiftness.perLevel * L.swiftness);
-        p.damageMult = 1 + PASSIVES.might.perLevel * L.might;
-        p.cooldownMult = Math.max(0.4, 1 - PASSIVES.haste.perLevel * L.haste); // sàn 40% để không hồi chiêu về 0
-        p.pickupRadius = PLAYER_BASE.pickupRadius + PASSIVES.magnet.perLevel * L.magnet;
+        p.speed = PLAYER_BASE.speed * c.speedMult * (1 + PASSIVES.swiftness.perLevel * L.swiftness);
+        p.damageMult = c.damageMult * (1 + PASSIVES.might.perLevel * L.might);
+        p.cooldownMult = Math.max(0.35, c.cooldownMult * (1 - PASSIVES.haste.perLevel * L.haste)); // sàn để không hồi chiêu về 0
+        p.pickupRadius = PLAYER_BASE.pickupRadius + c.pickupBonus + PASSIVES.magnet.perLevel * L.magnet;
     }
 }

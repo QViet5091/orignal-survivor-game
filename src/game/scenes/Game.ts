@@ -1,6 +1,8 @@
 import { GameObjects, Input, Scene } from 'phaser';
 import { Player } from '../entities/Player';
+import type { Enemy } from '../entities/Enemy';
 import { EnemySpawner } from '../systems/EnemySpawner';
+import { EnemyBullets } from '../systems/EnemyBullets';
 import { GemSystem } from '../systems/GemSystem';
 import { DamageNumbers } from '../systems/DamageNumbers';
 import { CombatSystem } from '../systems/CombatSystem';
@@ -8,11 +10,18 @@ import { WeaponSystem } from '../systems/WeaponSystem';
 import { ProgressionSystem } from '../systems/ProgressionSystem';
 import { UpgradeSystem } from '../systems/UpgradeSystem';
 import { WIN_TIME_SEC } from '../data/run';
+import { CHARACTERS } from '../data/characters';
+import type { CharacterDef, CharacterId } from '../data/characters';
 import type { UpgradeOption } from '../data/upgrades';
 import type { LevelUpData } from './LevelUp';
 import type { GameOverData } from './GameOver';
 
 const OPTIONS_PER_LEVEL = 3;
+
+/** Dữ liệu truyền vào khi bắt đầu màn chơi. */
+export interface GameStartData {
+    characterId?: CharacterId;
+}
 
 /** Dữ liệu cho scene UI (HUD). Đối tượng này được dùng lại mỗi frame để không cấp phát bộ nhớ. */
 export interface HudSnapshot {
@@ -22,13 +31,18 @@ export interface HudSnapshot {
     level: number;
     timeSec: number;
     kills: number;
+    bossHp: number;
+    bossMaxHp: number; // 0 nếu không có boss
+    bossName: string;
 }
 
 export class Game extends Scene {
     hudReady = false;
 
+    private character!: CharacterDef;
     private player!: Player;
     private spawner!: EnemySpawner;
+    private bullets!: EnemyBullets;
     private gems!: GemSystem;
     private numbers!: DamageNumbers;
     private combat!: CombatSystem;
@@ -41,17 +55,20 @@ export class Game extends Scene {
     private levelUpOpen = false;
     private ended = false;
     private elapsedMs = 0;
-    private hud: HudSnapshot = { hp: 0, maxHp: 0, xpRatio: 0, level: 1, timeSec: 0, kills: 0 };
+    private hud: HudSnapshot = {
+        hp: 0, maxHp: 0, xpRatio: 0, level: 1, timeSec: 0, kills: 0, bossHp: 0, bossMaxHp: 0, bossName: '',
+    };
 
     constructor() {
         super('Game');
     }
 
-    create() {
+    create(data?: GameStartData) {
         const { width, height } = this.scale;
         this.levelUpOpen = false;
         this.ended = false;
         this.elapsedMs = 0;
+        this.character = CHARACTERS[data?.characterId ?? 'mage'];
 
         // Nền: TileSprite đứng yên theo màn hình, ta cuộn họa tiết bên trong nó
         this.ground = this.add
@@ -61,14 +78,18 @@ export class Game extends Scene {
             .setDepth(-100);
 
         this.player = new Player(this, 0, 0);
-        this.spawner = new EnemySpawner(this);
+        this.player.setTint(this.character.color);
+        this.bullets = new EnemyBullets(this);
+        this.spawner = new EnemySpawner(this, this.bullets);
         this.gems = new GemSystem(this);
         this.numbers = new DamageNumbers(this);
         this.combat = new CombatSystem(this, this.spawner, this.gems, this.numbers);
+        this.combat.onBossKilled = (boss) => this.handleBossKilled(boss);
         this.weapons = new WeaponSystem(this, this.player, this.spawner, this.combat);
         this.progression = new ProgressionSystem();
-        this.upgrades = new UpgradeSystem(this.player, this.weapons);
-        this.weapons.addOrUpgrade('magicBolt'); // vũ khí khởi đầu
+        this.upgrades = new UpgradeSystem(this.player, this.weapons, this.character);
+        this.upgrades.applyBaseStats();
+        this.weapons.addOrUpgrade(this.character.startWeapon); // vũ khí khởi đầu của nhân vật
 
         // Camera đi theo nhân vật, hơi trễ một chút cho mượt
         this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
@@ -98,8 +119,10 @@ export class Game extends Scene {
 
         this.player.move(dt);
         this.spawner.update(dt, this.player, time);
+        this.bullets.update(dt, this.player, time);
         this.numbers.update(dt);
         this.weapons.update(dt, time);
+        if (this.ended) return; // hạ boss cuối trong lúc cập nhật vũ khí
         this.gems.update(dt, this.player, this.progression);
         this.player.updateEffects(time);
 
@@ -134,6 +157,10 @@ export class Game extends Scene {
         h.level = this.progression.level;
         h.timeSec = this.elapsedMs / 1000;
         h.kills = this.combat.kills;
+        const boss = this.spawner.currentBoss;
+        h.bossMaxHp = boss ? boss.maxHp : 0;
+        h.bossHp = boss ? Math.max(0, boss.hp) : 0;
+        h.bossName = boss ? boss.def.name : '';
         return h;
     }
 
@@ -143,13 +170,23 @@ export class Game extends Scene {
         const fps = Math.round(this.game.loop.actualFps);
         const p = this.player;
         return (
-            `FPS: ${fps}${p.invincible ? '  [BẤT TỬ]' : ''}\n` +
+            `FPS: ${fps}${p.invincible ? '  [BẤT TỬ]' : ''}  ${this.character.name}\n` +
             `XP: ${this.progression.xp}/${this.progression.xpToNext}\n` +
-            `Quái: ${this.spawner.activeCount}  Gem: ${this.gems.activeCount}\n` +
+            `Quái: ${this.spawner.activeCount}  Gem: ${this.gems.activeCount}  Đạn địch: ${this.bullets.activeCount}\n` +
             `Vũ khí: ${owned}\n` +
             `Chỉ số: ${this.upgrades.passiveSummary}\n` +
             `G: bất tử  F3: ẩn/hiện  Esc: tạm dừng`
         );
+    }
+
+    /** Hạ boss: boss cuối thì thắng; boss thường thì thưởng một lần nâng cấp miễn phí và hồi một phần máu. */
+    private handleBossKilled(boss: Enemy): void {
+        if (boss.def.finalBoss) {
+            this.endRun(true);
+            return;
+        }
+        this.progression.pendingLevelUps++;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.3);
     }
 
     /** Kết thúc lượt chơi: đóng băng màn chơi và hiện màn hình thắng/thua. */
@@ -162,6 +199,7 @@ export class Game extends Scene {
             timeSec: Math.floor(this.elapsedMs / 1000),
             kills: this.combat.kills,
             level: this.progression.level,
+            characterId: this.character.id,
         };
         this.scene.stop('UI');
         this.scene.pause();
@@ -170,7 +208,7 @@ export class Game extends Scene {
 
     /** Nếu có lần lên cấp chưa xử lý: tạm dừng game và mở màn hình chọn nâng cấp. */
     private tryLevelUp(): void {
-        if (this.levelUpOpen || this.progression.pendingLevelUps <= 0) return;
+        if (this.ended || this.levelUpOpen || this.progression.pendingLevelUps <= 0) return;
 
         const options = this.upgrades.rollOptions(OPTIONS_PER_LEVEL);
         if (options.length === 0) {

@@ -24,7 +24,7 @@ export class MainMenu extends Scene {
             })
             .setOrigin(0.5);
 
-        createButton(this, width / 2, 390, 'CHƠI', () => this.scene.start('Game'));
+        createButton(this, width / 2, 390, 'CHƠI', () => this.scene.start('CharacterSelect'));
         createButton(this, width / 2, 470, 'CÀI ĐẶT', () => {
             this.scene.pause();
             this.scene.launch('Settings', { caller: 'MainMenu' });

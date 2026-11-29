@@ -3,17 +3,23 @@ import { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
 import { ENEMIES } from '../data/enemies';
 import type { EnemyId } from '../data/enemies';
-import { SPAWN } from '../data/spawn';
+import { BOSSES, SCALING, SPAWN_SETTINGS, waveAt } from '../data/waves';
+import type { Wave, WaveEntry } from '../data/waves';
+import { DEV_TIME_SCALE } from '../data/run';
+import type { EnemyBullets } from './EnemyBullets';
 
 export class EnemySpawner {
     private scene: Scene;
     private group: GameObjects.Group;
-    private elapsedMs = 0;
+    private bullets: EnemyBullets;
+    private elapsedMs = 0; // đồng hồ màn chơi (đã nhân DEV_TIME_SCALE)
     private acc = 0;
+    private nextBoss = 0;
     private active: Enemy[] = []; // dùng lại mỗi frame để tránh cấp phát mảng mới
 
-    constructor(scene: Scene) {
+    constructor(scene: Scene, bullets: EnemyBullets) {
         this.scene = scene;
+        this.bullets = bullets;
         // Object pool: quái chết được killAndHide rồi tái sử dụng bằng get()
         this.group = scene.add.group({ classType: Enemy, maxSize: -1 });
     }
@@ -27,13 +33,23 @@ export class EnemySpawner {
         return this.active;
     }
 
+    /** Boss đang sống (nếu có), dùng cho thanh máu boss trên HUD. */
+    get currentBoss(): Enemy | null {
+        for (let i = 0; i < this.active.length; i++) {
+            const e = this.active[i];
+            if (e.active && e.boss) return e;
+        }
+        return null;
+    }
+
     /** Đưa quái về pool (ẩn và đánh dấu không hoạt động). */
     kill(enemy: Enemy): void {
         this.group.killAndHide(enemy);
     }
 
     update(dtMs: number, player: Player, now: number): void {
-        this.elapsedMs += dtMs;
+        this.elapsedMs += dtMs * DEV_TIME_SCALE;
+        this.checkBosses(player);
         this.spawnTick(dtMs, player);
 
         // Gom các quái đang hoạt động
@@ -46,7 +62,7 @@ export class EnemySpawner {
 
         const dtSec = dtMs / 1000;
         for (let i = 0; i < act.length; i++) {
-            act[i].chase(player.x, player.y, dtSec);
+            act[i].act(dtSec, now, player.x, player.y, this.bullets);
             act[i].tickEffects(now);
         }
 
@@ -54,54 +70,72 @@ export class EnemySpawner {
         this.contactPlayer(act, player, now);
     }
 
+    private checkBosses(player: Player): void {
+        const sec = this.elapsedMs / 1000;
+        while (this.nextBoss < BOSSES.length && sec >= BOSSES[this.nextBoss].atSec) {
+            const ev = BOSSES[this.nextBoss];
+            this.nextBoss++;
+            const p = this.ringPoint(player);
+            this.spawnAt(ev.id, p.x, p.y, 1, 1);
+            this.scene.cameras.main.shake(400, 0.006);
+        }
+    }
+
     private spawnTick(dtMs: number, player: Player): void {
-        const rate = Math.min(
-            SPAWN.maxRate,
-            SPAWN.baseRate + SPAWN.rateGrowth * (this.elapsedMs / 1000)
-        );
-        this.acc += rate * (dtMs / 1000);
+        const sec = this.elapsedMs / 1000;
+        const wave = waveAt(sec);
+        const minutes = sec / 60;
+        const hpMult = 1 + SCALING.hpPerMin * minutes;
+        const dmgMult = 1 + SCALING.damagePerMin * minutes;
+
+        this.acc += wave.rate * (dtMs / 1000);
         let alive = this.group.countActive(true);
         while (this.acc >= 1) {
             this.acc -= 1;
-            if (alive < SPAWN.maxAlive) {
-                this.spawnOne(player);
-                alive++;
+            const entry = this.pickEntry(wave);
+            const pack = entry.pack ?? 1;
+            if (alive + pack > wave.maxAlive) continue;
+
+            // Cả đàn xuất hiện chụm lại quanh một điểm
+            const p = this.ringPoint(player);
+            for (let i = 0; i < pack; i++) {
+                const ox = pack > 1 ? (Math.random() - 0.5) * 60 : 0;
+                const oy = pack > 1 ? (Math.random() - 0.5) * 60 : 0;
+                this.spawnAt(entry.id, p.x + ox, p.y + oy, hpMult, dmgMult);
             }
+            alive += pack;
         }
     }
 
-    private spawnOne(player: Player): void {
-        // Sinh quái trên vòng tròn ngay ngoài màn hình, quanh người chơi
+    /** Một điểm ngẫu nhiên trên vòng tròn ngay ngoài màn hình, quanh người chơi. */
+    private ringPoint(player: Player): { x: number; y: number } {
         const cam = this.scene.cameras.main;
-        const radius = Math.hypot(cam.width, cam.height) / 2 / cam.zoom + SPAWN.ringMargin;
+        const radius = Math.hypot(cam.width, cam.height) / 2 / cam.zoom + SPAWN_SETTINGS.ringMargin;
         const angle = Math.random() * Math.PI * 2;
-        const x = player.x + Math.cos(angle) * radius;
-        const y = player.y + Math.sin(angle) * radius;
-
-        const def = ENEMIES[this.pickEnemyId()];
-        const enemy = this.group.get(x, y, `enemy_${def.id}`) as Enemy;
-        enemy.spawn(def, x, y);
+        return { x: player.x + Math.cos(angle) * radius, y: player.y + Math.sin(angle) * radius };
     }
 
-    private pickEnemyId(): EnemyId {
-        const sec = this.elapsedMs / 1000;
-        const table = SPAWN.table;
+    private spawnAt(id: EnemyId, x: number, y: number, hpMult: number, dmgMult: number): void {
+        const def = ENEMIES[id];
+        const enemy = this.group.get(x, y, `enemy_${id}`) as Enemy;
+        enemy.spawn(def, x, y, def.boss ? 1 : hpMult, def.boss ? 1 : dmgMult);
+    }
+
+    private pickEntry(wave: Wave): WaveEntry {
+        const entries = wave.entries;
         let total = 0;
-        for (let i = 0; i < table.length; i++) {
-            if (table[i].fromSec <= sec) total += table[i].weight;
-        }
+        for (let i = 0; i < entries.length; i++) total += entries[i].weight;
         let roll = Math.random() * total;
-        for (let i = 0; i < table.length; i++) {
-            if (table[i].fromSec > sec) continue;
-            roll -= table[i].weight;
-            if (roll <= 0) return table[i].id;
+        for (let i = 0; i < entries.length; i++) {
+            roll -= entries[i].weight;
+            if (roll <= 0) return entries[i];
         }
-        return table[0].id;
+        return entries[entries.length - 1];
     }
 
     /**
      * Đẩy các quái đang chồng lên nhau ra xa. Duyệt mọi cặp (O(n^2)) nên đủ dùng
-     * cho vài trăm quái; Giai đoạn 9 sẽ thay bằng spatial hash.
+     * cho vài trăm quái; Giai đoạn 9 sẽ thay bằng spatial hash. Boss không bị đẩy.
      */
     private separate(act: Enemy[]): void {
         const n = act.length;
@@ -115,14 +149,19 @@ export class EnemySpawner {
                 const d2 = dx * dx + dy * dy;
                 if (d2 >= min * min) continue;
 
+                const wa = a.boss ? 0 : 1;
+                const wb = b.boss ? 0 : 1;
+                if (wa + wb === 0) continue;
+
                 const d = Math.sqrt(d2);
                 const nx = d < 0.001 ? 1 : dx / d;
                 const ny = d < 0.001 ? 0 : dy / d;
-                const push = (min - d) * 0.5 * SPAWN.separation;
-                a.x -= nx * push;
-                a.y -= ny * push;
-                b.x += nx * push;
-                b.y += ny * push;
+                const push = (min - d) * SPAWN_SETTINGS.separation;
+                const share = push / (wa + wb);
+                a.x -= nx * share * wa;
+                a.y -= ny * share * wa;
+                b.x += nx * share * wb;
+                b.y += ny * share * wb;
             }
         }
     }

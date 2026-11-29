@@ -65,6 +65,12 @@ export function createPlaceholderTextures(scene: Scene): void {
     g.generateTexture('gem', 12, 12);
     g.clear();
 
+    // Đạn của quái 12x12
+    g.fillStyle(0xff7043, 1).fillCircle(6, 6, 6);
+    g.fillStyle(0xffccbc, 1).fillCircle(6, 6, 2.5);
+    g.generateTexture('ebullet', 12, 12);
+    g.clear();
+
     // Hạt nhỏ cho hiệu ứng nổ khi quái chết
     g.fillStyle(0xffffff, 1).fillCircle(3, 3, 3);
     g.generateTexture('spark', 6, 6);

@@ -3,6 +3,7 @@ import type { Types } from 'phaser';
 import { Boot } from './scenes/Boot';
 import { Preloader } from './scenes/Preloader';
 import { MainMenu } from './scenes/MainMenu';
+import { CharacterSelect } from './scenes/CharacterSelect';
 import { Game as MainGame } from './scenes/Game';
 import { UI } from './scenes/UI';
 import { LevelUp } from './scenes/LevelUp';
@@ -21,7 +22,7 @@ const config: Types.Core.GameConfig = {
         autoCenter: Scale.CENTER_BOTH,
     },
     // Thứ tự quyết định lớp vẽ: scene đứng sau vẽ đè lên scene đứng trước
-    scene: [Boot, Preloader, MainMenu, MainGame, UI, LevelUp, Pause, GameOver, Settings],
+    scene: [Boot, Preloader, MainMenu, CharacterSelect, MainGame, UI, LevelUp, Pause, GameOver, Settings],
 };
 
 const StartGame = (parent: string) => {

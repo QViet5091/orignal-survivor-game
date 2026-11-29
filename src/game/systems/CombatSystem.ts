@@ -7,6 +7,9 @@ import type { DamageNumbers } from './DamageNumbers';
 /** Nơi duy nhất xử lý sát thương lên quái: số nổi, nháy trắng, chết, rơi XP, hiệu ứng. */
 export class CombatSystem {
     kills = 0;
+    /** Gọi khi một boss bị hạ. Game dùng để trao thưởng hoặc kết thúc màn chơi. */
+    onBossKilled: ((boss: Enemy) => void) | null = null;
+
     private spawner: EnemySpawner;
     private gems: GemSystem;
     private numbers: DamageNumbers;
@@ -34,9 +37,10 @@ export class CombatSystem {
 
     private kill(enemy: Enemy): void {
         this.kills++;
-        this.gems.drop(enemy.x, enemy.y, enemy.xp);
+        if (enemy.xp > 0) this.gems.drop(enemy.x, enemy.y, enemy.xp);
         this.burst.setParticleTint(enemy.color);
-        this.burst.explode(6, enemy.x, enemy.y);
+        this.burst.explode(enemy.boss ? 30 : 6, enemy.x, enemy.y);
         this.spawner.kill(enemy);
+        if (enemy.boss && this.onBossKilled) this.onBossKilled(enemy);
     }
 }

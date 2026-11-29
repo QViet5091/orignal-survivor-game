@@ -5,6 +5,8 @@ import { formatTime } from '../utils/format';
 
 const HP_BAR_W = 240;
 const HP_BAR_H = 20;
+const BOSS_BAR_W = 420;
+const BOSS_BAR_H = 16;
 
 function style(size: number): Types.GameObjects.Text.TextStyle {
     return {
@@ -23,6 +25,9 @@ export class UI extends Scene {
     private timerText!: GameObjects.Text;
     private killsText!: GameObjects.Text;
     private debugText!: GameObjects.Text;
+    private bossParts: GameObjects.GameObject[] = [];
+    private bossFill!: GameObjects.Rectangle;
+    private bossName!: GameObjects.Text;
     private keyF3!: Input.Keyboard.Key;
     private showDebug = true;
 
@@ -54,6 +59,17 @@ export class UI extends Scene {
         this.timerText = this.add.text(width - 12, 22, '00:00', style(28)).setOrigin(1, 0);
         this.killsText = this.add.text(width - 12, 58, 'Hạ gục: 0', style(18)).setOrigin(1, 0);
 
+        // Thanh máu boss (chỉ hiện khi có boss)
+        const bx = width / 2 - BOSS_BAR_W / 2;
+        const bossBg = this.add
+            .rectangle(bx, 72, BOSS_BAR_W, BOSS_BAR_H, 0x000000, 0.6)
+            .setOrigin(0)
+            .setStrokeStyle(2, 0xff5252, 0.9);
+        this.bossFill = this.add.rectangle(bx, 72, BOSS_BAR_W, BOSS_BAR_H, 0xe53935).setOrigin(0);
+        this.bossName = this.add.text(width / 2, 68, '', style(16)).setOrigin(0.5, 1);
+        this.bossParts = [bossBg, this.bossFill, this.bossName];
+        this.setBossVisible(false);
+
         // Thông tin debug (bấm F3 để ẩn/hiện)
         this.debugText = this.add.text(12, 56, '', {
             fontFamily: 'Consolas, monospace', fontSize: '16px', color: '#9be15d',
@@ -78,10 +94,22 @@ export class UI extends Scene {
         this.timerText.setText(formatTime(h.timeSec));
         this.killsText.setText(`Hạ gục: ${h.kills}`);
 
+        if (h.bossMaxHp > 0) {
+            this.setBossVisible(true);
+            this.bossFill.width = BOSS_BAR_W * Math.max(0, h.bossHp / h.bossMaxHp);
+            this.bossName.setText(h.bossName);
+        } else {
+            this.setBossVisible(false);
+        }
+
         if (Input.Keyboard.JustDown(this.keyF3)) {
             this.showDebug = !this.showDebug;
             this.debugText.setVisible(this.showDebug);
         }
         if (this.showDebug) this.debugText.setText(g.getDebugText());
+    }
+
+    private setBossVisible(visible: boolean): void {
+        for (const o of this.bossParts) (o as GameObjects.GameObject & { setVisible(v: boolean): unknown }).setVisible(visible);
     }
 }
