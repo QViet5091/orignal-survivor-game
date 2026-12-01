@@ -79,3 +79,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
         ring: { cooldown: 3.0, count: 16, bulletSpeed: 170, bulletDamage: 12 },
     },
 };
+
+
+/** Bán kính lớn nhất của mọi loại quái, dùng để tính phạm vi truy vấn lưới không gian. */
+export const MAX_ENEMY_RADIUS = Math.max(...Object.values(ENEMIES).map((e) => e.radius));

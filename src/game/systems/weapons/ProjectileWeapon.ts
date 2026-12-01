@@ -1,5 +1,4 @@
 import { Weapon } from './Weapon';
-import { nearestEnemy } from './targeting';
 import { audio } from '../../audio/AudioManager';
 
 const SPREAD = 0.18; // góc lệch (radian) giữa các viên khi bắn nhiều viên
@@ -11,7 +10,7 @@ export class ProjectileWeapon extends Weapon {
         if (!this.ready) return;
 
         const { player, spawner, projectiles } = this.ctx;
-        const target = nearestEnemy(spawner.activeEnemies, player.x, player.y, this.def.range ?? 450);
+        const target = spawner.grid.nearest(player.x, player.y, this.def.range ?? 450);
         if (!target) return; // chưa có mục tiêu: giữ nguyên trạng thái sẵn sàng
 
         this.resetCooldown();

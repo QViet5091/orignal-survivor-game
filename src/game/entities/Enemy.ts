@@ -95,10 +95,12 @@ export class Enemy extends GameObjects.Sprite {
         return this.hp <= 0;
     }
 
-    tickEffects(now: number): void {
-        // Nảy nhẹ (co giãn) cho sinh động, thay cho hoạt ảnh cho đến khi có sprite sheet
-        const w = Math.sin(now * 0.012 + this.phase) * (this.boss ? 0.03 : 0.07);
-        this.setScale(1 + w, 1 - w);
+    tickEffects(now: number, visible: boolean = true): void {
+        // Nảy nhẹ (co giãn) cho sinh động; bỏ qua khi quái ở ngoài màn hình cho đỡ tốn
+        if (visible) {
+            const w = Math.sin(now * 0.012 + this.phase) * (this.boss ? 0.03 : 0.07);
+            this.setScale(1 + w, 1 - w);
+        }
 
         if (this.flashUntil > 0 && now >= this.flashUntil) {
             this.flashUntil = 0;

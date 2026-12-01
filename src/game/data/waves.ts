@@ -68,6 +68,7 @@ export const SCALING = {
 export const SPAWN_SETTINGS = {
     ringMargin: 80, // sinh quái cách mép màn hình bấy nhiêu pixel
     separation: 0.4, // độ mạnh đẩy các quái ra khỏi nhau (0 đến 1)
+    relocateDist: 1300, // quái (không phải boss) xa người chơi hơn mức này sẽ được dời về vòng sinh quái
 };
 
 export function waveAt(sec: number): Wave {

@@ -2,12 +2,14 @@ import type { GameObjects } from 'phaser';
 import { Weapon } from './Weapon';
 import type { WeaponContext } from './Weapon';
 import type { WeaponDef } from '../../data/weapons';
+import { MAX_ENEMY_RADIUS } from '../../data/enemies';
 import type { Enemy } from '../../entities/Enemy';
 
 /** Kiểu 2: các lưỡi quay quanh người (Lưỡi quay). */
 export class OrbitWeapon extends Weapon {
     private blades: GameObjects.Sprite[] = [];
     private nextHit: Map<Enemy, number>[] = []; // mỗi lưỡi có thời điểm chém kế tiếp riêng cho từng quái
+    private tmp: Enemy[] = []; // mảng kết quả truy vấn lưới, dùng lại
     private angle = 0; // radian
 
     constructor(ctx: WeaponContext, def: WeaponDef) {
@@ -32,7 +34,8 @@ export class OrbitWeapon extends Weapon {
         const s = this.stats;
         const n = s.count;
         const orbitR = this.def.orbitRadius ?? 70;
-        const enemies = spawner.activeEnemies;
+        const grid = spawner.grid;
+        const tmp = this.tmp;
 
         this.angle += ((s.speed * Math.PI) / 180) * (dtMs / 1000);
 
@@ -43,8 +46,9 @@ export class OrbitWeapon extends Weapon {
             blade.setRotation(a + Math.PI / 2);
 
             const hitTimes = this.nextHit[i];
-            for (let j = 0; j < enemies.length; j++) {
-                const e = enemies[j];
+            const count = grid.query(blade.x, blade.y, s.radius + MAX_ENEMY_RADIUS, tmp);
+            for (let j = 0; j < count; j++) {
+                const e = tmp[j];
                 if (!e.active) continue;
                 const dx = e.x - blade.x;
                 const dy = e.y - blade.y;

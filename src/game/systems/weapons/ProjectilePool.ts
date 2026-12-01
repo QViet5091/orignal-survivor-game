@@ -2,10 +2,13 @@ import { GameObjects, Scene } from 'phaser';
 import { Projectile } from '../../entities/Projectile';
 import type { FireOptions } from '../../entities/Projectile';
 import type { Enemy } from '../../entities/Enemy';
+import { MAX_ENEMY_RADIUS } from '../../data/enemies';
+import type { SpatialGrid } from '../../utils/spatialGrid';
 import type { CombatSystem } from '../CombatSystem';
 
 export class ProjectilePool {
     private group: GameObjects.Group;
+    private tmp: Enemy[] = []; // mảng kết quả truy vấn lưới, dùng lại
 
     constructor(scene: Scene) {
         this.group = scene.add.group({ classType: Projectile, maxSize: -1 });
@@ -16,8 +19,9 @@ export class ProjectilePool {
         p.launch(o);
     }
 
-    update(dtMs: number, enemies: Enemy[], combat: CombatSystem, now: number): void {
+    update(dtMs: number, grid: SpatialGrid<Enemy>, combat: CombatSystem, now: number): void {
         const dt = dtMs / 1000;
+        const tmp = this.tmp;
         const list = this.group.getChildren() as Projectile[];
         for (let i = 0; i < list.length; i++) {
             const p = list[i];
@@ -34,9 +38,11 @@ export class ProjectilePool {
             p.y += p.vy * dt;
             if (p.spin !== 0) p.angle += p.spin * dt;
 
-            for (let j = 0; j < enemies.length; j++) {
-                const e = enemies[j];
-                if (!e.active) continue;
+            // Chỉ xét quái ở ô lân cận viên đạn
+            const n = grid.query(p.x, p.y, p.radius + MAX_ENEMY_RADIUS, tmp);
+            for (let j = 0; j < n; j++) {
+                const e = tmp[j];
+                if (!e.active) continue; // có thể đã bị hạ trong cùng frame
                 const dx = e.x - p.x;
                 const dy = e.y - p.y;
                 const r = e.radius + p.radius;

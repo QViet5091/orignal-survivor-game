@@ -7,6 +7,8 @@ const HP_BAR_W = 240;
 const HP_BAR_H = 20;
 const BOSS_BAR_W = 420;
 const BOSS_BAR_H = 16;
+const TEXT_INTERVAL_MS = 100; // chữ HUD chỉ cập nhật 10 lần mỗi giây
+const DEBUG_INTERVAL_MS = 250; // chữ debug cập nhật 4 lần mỗi giây
 
 function style(size: number): Types.GameObjects.Text.TextStyle {
     return {
@@ -15,7 +17,11 @@ function style(size: number): Types.GameObjects.Text.TextStyle {
     };
 }
 
-/** HUD: chạy song song với scene Game, chỉ đọc dữ liệu từ Game mỗi frame. */
+/**
+ * HUD: chạy song song với scene Game, chỉ đọc dữ liệu từ Game mỗi frame.
+ * Thanh (hình chữ nhật) vẽ lại mỗi frame vì rẻ. Chữ thì giới hạn tần suất, vì mỗi lần đổi nội dung
+ * Phaser phải vẽ lại chữ lên canvas rồi tải texture lên GPU, khá tốn.
+ */
 export class UI extends Scene {
     private gameScene!: Game;
     private hpFill!: GameObjects.Rectangle;
@@ -30,6 +36,8 @@ export class UI extends Scene {
     private bossName!: GameObjects.Text;
     private keyF3!: Input.Keyboard.Key;
     private showDebug = true;
+    private textTimer = 0;
+    private debugTimer = 0;
 
     constructor() {
         super('UI');
@@ -39,6 +47,8 @@ export class UI extends Scene {
         const { width } = this.scale;
         this.gameScene = this.scene.get('Game') as Game;
         this.showDebug = true;
+        this.textTimer = TEXT_INTERVAL_MS; // cập nhật chữ ngay frame đầu
+        this.debugTimer = DEBUG_INTERVAL_MS;
 
         // Thanh XP và cấp độ
         this.add.rectangle(0, 0, width, 14, 0x000000, 0.55).setOrigin(0);
@@ -77,36 +87,45 @@ export class UI extends Scene {
         this.keyF3 = this.input.keyboard!.addKey('F3');
     }
 
-    update() {
+    update(_time: number, delta: number) {
         const g = this.gameScene;
         if (!g.hudReady) return;
         const h = g.getHud();
         const { width } = this.scale;
 
+        // Các thanh: vẽ mỗi frame
         this.xpFill.width = width * h.xpRatio;
-        this.levelText.setText(`Lv ${h.level}`);
-
         const ratio = h.maxHp > 0 ? Math.max(0, h.hp / h.maxHp) : 0;
         this.hpFill.width = HP_BAR_W * ratio;
         this.hpFill.setFillStyle(ratio > 0.5 ? 0x66bb6a : ratio > 0.25 ? 0xffca28 : 0xef5350);
-        this.hpText.setText(`${Math.ceil(h.hp)} / ${h.maxHp}`);
 
-        this.timerText.setText(formatTime(h.timeSec));
-        this.killsText.setText(`Hạ gục: ${h.kills}`);
+        const hasBoss = h.bossMaxHp > 0;
+        this.setBossVisible(hasBoss);
+        if (hasBoss) this.bossFill.width = BOSS_BAR_W * Math.max(0, h.bossHp / h.bossMaxHp);
 
-        if (h.bossMaxHp > 0) {
-            this.setBossVisible(true);
-            this.bossFill.width = BOSS_BAR_W * Math.max(0, h.bossHp / h.bossMaxHp);
-            this.bossName.setText(h.bossName);
-        } else {
-            this.setBossVisible(false);
+        // Chữ: giới hạn tần suất
+        this.textTimer += delta;
+        if (this.textTimer >= TEXT_INTERVAL_MS) {
+            this.textTimer = 0;
+            this.levelText.setText(`Lv ${h.level}`);
+            this.hpText.setText(`${Math.ceil(h.hp)} / ${h.maxHp}`);
+            this.timerText.setText(formatTime(h.timeSec));
+            this.killsText.setText(`Hạ gục: ${h.kills}`);
+            if (hasBoss) this.bossName.setText(h.bossName);
         }
 
         if (Input.Keyboard.JustDown(this.keyF3)) {
             this.showDebug = !this.showDebug;
             this.debugText.setVisible(this.showDebug);
+            this.debugTimer = DEBUG_INTERVAL_MS;
         }
-        if (this.showDebug) this.debugText.setText(g.getDebugText());
+        if (this.showDebug) {
+            this.debugTimer += delta;
+            if (this.debugTimer >= DEBUG_INTERVAL_MS) {
+                this.debugTimer = 0;
+                this.debugText.setText(g.getDebugText());
+            }
+        }
     }
 
     private setBossVisible(visible: boolean): void {

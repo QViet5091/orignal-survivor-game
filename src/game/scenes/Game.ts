@@ -11,6 +11,7 @@ import { ProgressionSystem } from '../systems/ProgressionSystem';
 import { UpgradeSystem } from '../systems/UpgradeSystem';
 import { WIN_TIME_SEC } from '../data/run';
 import { audio } from '../audio/AudioManager';
+import { perf } from '../utils/perf';
 import { CHARACTERS } from '../data/characters';
 import type { CharacterDef, CharacterId } from '../data/characters';
 import type { UpgradeOption } from '../data/upgrades';
@@ -121,14 +122,20 @@ export class Game extends Scene {
         this.combat.beginFrame();
         audio.music(this.spawner.currentBoss ? 'boss' : 'game'); // nhạc đổi khi có boss
 
+        perf.begin('logic');
         this.player.move(dt);
+        perf.begin('spawner');
         this.spawner.update(dt, this.player, time);
+        perf.end('spawner');
         this.bullets.update(dt, this.player, time);
         this.numbers.update(dt);
+        perf.begin('weapons');
         this.weapons.update(dt, time);
+        perf.end('weapons');
         if (this.ended) return; // hạ boss cuối trong lúc cập nhật vũ khí
         this.gems.update(dt, this.player, this.progression);
         this.player.updateEffects(time);
+        perf.end('logic');
 
         // Cuộn họa tiết nền theo camera để tạo cảm giác nền vô tận
         const cam = this.cameras.main;
@@ -173,8 +180,11 @@ export class Game extends Scene {
         const owned = this.weapons.owned.map((w) => `${w.def.name} Lv${w.level}`).join(', ');
         const fps = Math.round(this.game.loop.actualFps);
         const p = this.player;
+        const heap = perf.heapMB();
         return (
             `FPS: ${fps}${p.invincible ? '  [BẤT TỬ]' : ''}  ${this.character.name}\n` +
+            `Logic: ${perf.ms('logic').toFixed(2)} ms (quái ${perf.ms('spawner').toFixed(2)}, vũ khí ${perf.ms('weapons').toFixed(2)})` +
+            `${heap !== null ? `  Heap: ${heap.toFixed(0)} MB` : ''}\n` +
             `XP: ${this.progression.xp}/${this.progression.xpToNext}\n` +
             `Quái: ${this.spawner.activeCount}  Gem: ${this.gems.activeCount}  Đạn địch: ${this.bullets.activeCount}\n` +
             `Vũ khí: ${owned}\n` +

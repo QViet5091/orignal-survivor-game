@@ -4,7 +4,7 @@ import { WEAPONS } from '../data/weapons';
 import type { WeaponId } from '../data/weapons';
 import type { EnemySpawner } from './EnemySpawner';
 import type { CombatSystem } from './CombatSystem';
-import { ProjectilePool } from './weapons/ProjectilePool';
+import { ProjectilePool } from './weapons/ProjectilePool.ts';
 import type { Weapon, WeaponContext } from './weapons/Weapon';
 import { ProjectileWeapon } from './weapons/ProjectileWeapon';
 import { OrbitWeapon } from './weapons/OrbitWeapon';
@@ -37,7 +37,8 @@ export class WeaponSystem {
         for (let i = 0; i < this.weapons.length; i++) {
             this.weapons[i].update(dtMs, now);
         }
-        this.ctx.projectiles.update(dtMs, this.ctx.spawner.activeEnemies, this.ctx.combat, now);
+        // this.ctx.projectiles.update(dtMs, this.ctx.spawner.activeEnemies, this.ctx.combat, now);
+        this.ctx.projectiles.update(dtMs, this.ctx.spawner.grid, this.ctx.combat, now);
     }
 
     private create(id: WeaponId): Weapon {

@@ -2,6 +2,8 @@ import type { GameObjects } from 'phaser';
 import { Weapon } from './Weapon';
 import type { WeaponContext } from './Weapon';
 import type { WeaponDef } from '../../data/weapons';
+import { MAX_ENEMY_RADIUS } from '../../data/enemies';
+import type { Enemy } from '../../entities/Enemy';
 import { audio } from '../../audio/AudioManager';
 
 const TEXTURE_SIZE = 128; // phải khớp với texture 'aura' trong placeholderTextures.ts
@@ -9,6 +11,7 @@ const TEXTURE_SIZE = 128; // phải khớp với texture 'aura' trong placeholde
 /** Kiểu 3: vùng sát thương quanh người, gây sát thương định kỳ cho mọi quái bên trong (Vòng sát thương). */
 export class AuraWeapon extends Weapon {
     private ring: GameObjects.Sprite;
+    private tmp: Enemy[] = []; // mảng kết quả truy vấn lưới, dùng lại
     private flash = 0; // 1 ngay khi gây sát thương, mờ dần về 0
 
     constructor(ctx: WeaponContext, def: WeaponDef) {
@@ -32,9 +35,10 @@ export class AuraWeapon extends Weapon {
         this.flash = 1;
 
         let hitAny = false;
-        const enemies = spawner.activeEnemies;
-        for (let i = 0; i < enemies.length; i++) {
-            const e = enemies[i];
+        const tmp = this.tmp;
+        const n = spawner.grid.query(player.x, player.y, s.radius + MAX_ENEMY_RADIUS, tmp);
+        for (let i = 0; i < n; i++) {
+            const e = tmp[i];
             if (!e.active) continue;
             const dx = e.x - player.x;
             const dy = e.y - player.y;

@@ -1,15 +1,19 @@
 import { GameObjects, Scene } from 'phaser';
 import { Enemy } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
-import { ENEMIES } from '../data/enemies';
+import { ENEMIES, MAX_ENEMY_RADIUS } from '../data/enemies';
 import type { EnemyId } from '../data/enemies';
 import { BOSSES, SCALING, SPAWN_SETTINGS, waveAt } from '../data/waves';
 import type { Wave, WaveEntry } from '../data/waves';
-import { DEV_TIME_SCALE } from '../data/run';
-import type { EnemyBullets } from './EnemyBullets';
+import { DEV_STRESS, DEV_TIME_SCALE } from '../data/run';
+import { SpatialGrid } from '../utils/spatialGrid';
 import { audio } from '../audio/AudioManager';
+import type { EnemyBullets } from './EnemyBullets';
 
 export class EnemySpawner {
+    /** Lưới không gian của quái đang hoạt động, dựng lại mỗi frame trong update(). Vũ khí dùng để tìm quái gần. */
+    readonly grid = new SpatialGrid<Enemy>(64, 12, 1024);
+
     private scene: Scene;
     private group: GameObjects.Group;
     private bullets: EnemyBullets;
@@ -17,6 +21,8 @@ export class EnemySpawner {
     private acc = 0;
     private nextBoss = 0;
     private active: Enemy[] = []; // dùng lại mỗi frame để tránh cấp phát mảng mới
+    private tmp: Enemy[] = []; // mảng kết quả truy vấn lưới, dùng lại
+    private pt = { x: 0, y: 0 }; // điểm trên vòng sinh quái, dùng lại
 
     constructor(scene: Scene, bullets: EnemyBullets) {
         this.scene = scene;
@@ -61,14 +67,37 @@ export class EnemySpawner {
             if (list[i].active) act.push(list[i]);
         }
 
+        // Vùng nhìn thấy (quanh người chơi) để bỏ qua hiệu ứng cho quái ở ngoài màn hình
+        const cam = this.scene.cameras.main;
+        const halfW = cam.width / 2 / cam.zoom + 80;
+        const halfH = cam.height / 2 / cam.zoom + 80;
+        const relocate2 = SPAWN_SETTINGS.relocateDist * SPAWN_SETTINGS.relocateDist;
+
         const dtSec = dtMs / 1000;
         for (let i = 0; i < act.length; i++) {
-            act[i].act(dtSec, now, player.x, player.y, this.bullets);
-            act[i].tickEffects(now);
+            const e = act[i];
+            e.act(dtSec, now, player.x, player.y, this.bullets);
+
+            // Quái bị bỏ lại quá xa: dời về vòng sinh quái để luôn có áp lực quanh người chơi
+            let dx = e.x - player.x;
+            let dy = e.y - player.y;
+            if (!e.boss && dx * dx + dy * dy > relocate2) {
+                this.ringPoint(player);
+                e.x = this.pt.x;
+                e.y = this.pt.y;
+                dx = e.x - player.x;
+                dy = e.y - player.y;
+            }
+            e.tickEffects(now, Math.abs(dx) < halfW && Math.abs(dy) < halfH);
         }
 
+        // Dựng lưới không gian một lần mỗi frame cho các hệ thống bên dưới và vũ khí
+        const grid = this.grid;
+        grid.clear();
+        for (let i = 0; i < act.length; i++) grid.insert(act[i]);
+
         this.separate(act);
-        this.contactPlayer(act, player, now);
+        this.contactPlayer(player, now);
     }
 
     private checkBosses(player: Player): void {
@@ -76,8 +105,8 @@ export class EnemySpawner {
         while (this.nextBoss < BOSSES.length && sec >= BOSSES[this.nextBoss].atSec) {
             const ev = BOSSES[this.nextBoss];
             this.nextBoss++;
-            const p = this.ringPoint(player);
-            this.spawnAt(ev.id, p.x, p.y, 1, 1);
+            this.ringPoint(player);
+            this.spawnAt(ev.id, this.pt.x, this.pt.y, 1, 1);
             this.scene.cameras.main.shake(400, 0.006);
             audio.sfx('bossSpawn');
         }
@@ -89,32 +118,36 @@ export class EnemySpawner {
         const minutes = sec / 60;
         const hpMult = 1 + SCALING.hpPerMin * minutes;
         const dmgMult = 1 + SCALING.damagePerMin * minutes;
+        const maxAlive = wave.maxAlive * DEV_STRESS;
 
-        this.acc += wave.rate * (dtMs / 1000);
+        this.acc += wave.rate * DEV_STRESS * (dtMs / 1000);
         let alive = this.group.countActive(true);
         while (this.acc >= 1) {
             this.acc -= 1;
             const entry = this.pickEntry(wave);
             const pack = entry.pack ?? 1;
-            if (alive + pack > wave.maxAlive) continue;
+            if (alive + pack > maxAlive) continue;
 
             // Cả đàn xuất hiện chụm lại quanh một điểm
-            const p = this.ringPoint(player);
+            this.ringPoint(player);
+            const px = this.pt.x;
+            const py = this.pt.y;
             for (let i = 0; i < pack; i++) {
                 const ox = pack > 1 ? (Math.random() - 0.5) * 60 : 0;
                 const oy = pack > 1 ? (Math.random() - 0.5) * 60 : 0;
-                this.spawnAt(entry.id, p.x + ox, p.y + oy, hpMult, dmgMult);
+                this.spawnAt(entry.id, px + ox, py + oy, hpMult, dmgMult);
             }
             alive += pack;
         }
     }
 
-    /** Một điểm ngẫu nhiên trên vòng tròn ngay ngoài màn hình, quanh người chơi. */
-    private ringPoint(player: Player): { x: number; y: number } {
+    /** Ghi vào this.pt một điểm ngẫu nhiên trên vòng tròn ngay ngoài màn hình, quanh người chơi. */
+    private ringPoint(player: Player): void {
         const cam = this.scene.cameras.main;
         const radius = Math.hypot(cam.width, cam.height) / 2 / cam.zoom + SPAWN_SETTINGS.ringMargin;
         const angle = Math.random() * Math.PI * 2;
-        return { x: player.x + Math.cos(angle) * radius, y: player.y + Math.sin(angle) * radius };
+        this.pt.x = player.x + Math.cos(angle) * radius;
+        this.pt.y = player.y + Math.sin(angle) * radius;
     }
 
     private spawnAt(id: EnemyId, x: number, y: number, hpMult: number, dmgMult: number): void {
@@ -136,41 +169,41 @@ export class EnemySpawner {
     }
 
     /**
-     * Đẩy các quái đang chồng lên nhau ra xa. Duyệt mọi cặp (O(n^2)) nên đủ dùng
-     * cho vài trăm quái; Giai đoạn 9 sẽ thay bằng spatial hash. Boss không bị đẩy.
+     * Đẩy các quái đang chồng lên nhau ra xa, chỉ xét những quái ở ô lân cận (lưới không gian).
+     * Mỗi quái tự dịch ra khỏi hàng xóm của nó; boss không bị đẩy.
      */
     private separate(act: Enemy[]): void {
-        const n = act.length;
-        for (let i = 0; i < n; i++) {
+        const sep = SPAWN_SETTINGS.separation;
+        const tmp = this.tmp;
+        for (let i = 0; i < act.length; i++) {
             const a = act[i];
-            for (let j = i + 1; j < n; j++) {
-                const b = act[j];
+            if (a.boss) continue;
+
+            const n = this.grid.query(a.x, a.y, a.radius + MAX_ENEMY_RADIUS, tmp);
+            for (let j = 0; j < n; j++) {
+                const b = tmp[j];
+                if (b === a) continue;
                 const dx = b.x - a.x;
                 const dy = b.y - a.y;
                 const min = a.radius + b.radius;
                 const d2 = dx * dx + dy * dy;
                 if (d2 >= min * min) continue;
 
-                const wa = a.boss ? 0 : 1;
-                const wb = b.boss ? 0 : 1;
-                if (wa + wb === 0) continue;
-
                 const d = Math.sqrt(d2);
                 const nx = d < 0.001 ? 1 : dx / d;
                 const ny = d < 0.001 ? 0 : dy / d;
-                const push = (min - d) * SPAWN_SETTINGS.separation;
-                const share = push / (wa + wb);
-                a.x -= nx * share * wa;
-                a.y -= ny * share * wa;
-                b.x += nx * share * wb;
-                b.y += ny * share * wb;
+                const push = (min - d) * sep * (b.boss ? 1 : 0.5); // hai quái thường chia đôi, gặp boss thì quái thường tự dịch hết
+                a.x -= nx * push;
+                a.y -= ny * push;
             }
         }
     }
 
-    private contactPlayer(act: Enemy[], player: Player, now: number): void {
-        for (let i = 0; i < act.length; i++) {
-            const e = act[i];
+    private contactPlayer(player: Player, now: number): void {
+        const tmp = this.tmp;
+        const n = this.grid.query(player.x, player.y, player.radius + MAX_ENEMY_RADIUS, tmp);
+        for (let i = 0; i < n; i++) {
+            const e = tmp[i];
             const dx = e.x - player.x;
             const dy = e.y - player.y;
             const min = e.radius + player.radius;
